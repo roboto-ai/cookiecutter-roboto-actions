@@ -7,7 +7,6 @@ not import other modules of this package.
 """
 
 import logging
-import os
 
 import roboto
 
@@ -15,13 +14,12 @@ logging.basicConfig(format="[%(levelname)4s:%(filename)s %(lineno)4s] %(message)
 logger = logging.getLogger(name="{{ cookiecutter.__package_name }}")
 
 
-def param(name: str, default: str) -> str:
-    """Return a parameter's value. Each one arrives as the environment variable ROBOTO_PARAM_<name>, as a string."""
-    return os.environ.get(f"ROBOTO_PARAM_{name}", default)
-
-
 def main(context: roboto.InvocationContext) -> None:
     logger.setLevel(context.log_level)
+
+    ### EXAMPLE: Read a parameter ###
+    # Values are strings. A parameter that names a secret returns the secret's value.
+    # threshold = int(context.get_optional_parameter("threshold", "50"))
 
     action_input = context.get_input()
 {% if cookiecutter.input_data_type == "files" %}

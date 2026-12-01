@@ -274,20 +274,6 @@ $ roboto actions invoke-local --parameter labeling_service_api_key="roboto-secre
 
 ### Using Parameters in Your Action
 
-{% if cookiecutter.action_kind == "python" -%}
-Each parameter reaches the script as an environment variable, `ROBOTO_PARAM_<name>`, both on Roboto's light runner and with `roboto actions invoke-local`. Values are always strings. Read them with the `param()` helper in `main.py`, which returns its second argument when the invocation did not set the parameter:
-
-```python
-def main(context: roboto.InvocationContext) -> None:
-    threshold = param("threshold", "50")
-    output_format = param("output_format", "json")
-    ...
-```
-
-Do not use `InvocationContext.get_parameter()` in a Python action: it reads a parameters file, which the light runner does not write, so it finds no parameters there. `roboto actions invoke-local` writes none for a Python action either, so the mistake shows up locally.
-
-{% endif -%}
-{% if cookiecutter.action_kind == "container" -%}
 Action parameters are passed as environment variables in both hosted compute and local Docker execution.
 
 **Local invocation**: When you run `roboto actions invoke-local --parameter threshold=60 --parameter labeling_service_api_key="roboto-secret://my-labeling-service-api-key"`, the Roboto CLI converts your CLI arguments into environment variables before launching the Docker container.
@@ -311,46 +297,10 @@ def main(context: roboto.InvocationContext) -> None:
     ...
 ```
 
-{% endif -%}
 ### Parameter Type Handling
 
 All parameter values are received as strings, regardless of the intended type. Your action code is responsible for parsing and validating parameter values.
 
-{% if cookiecutter.action_kind == "python" -%}
-**Parsing different types**:
-```python
-import json
-
-
-def main(context: roboto.InvocationContext) -> None:
-    # Integer parameter
-    threshold = int(param("threshold", "50"))
-
-    # Float parameter
-    confidence = float(param("confidence", "0.5"))
-
-    # Boolean parameter
-    enable_feature = param("enable_feature", "false").lower() == "true"
-
-    # JSON/complex parameter
-    config = json.loads(param("config", "{}"))
-
-    # List parameter (comma-separated)
-    tags = param("tags", "").split(",")
-```
-
-**Best practice**: Always validate and handle parsing errors to provide clear error messages:
-```python
-def main(context: roboto.InvocationContext) -> None:
-    threshold = int(param("threshold", "50"))
-    if threshold < 0 or threshold > 100:
-        raise ValueError(
-            "Invalid threshold parameter: threshold must be between 0 and 100"
-        )
-```
-
-{% endif -%}
-{% if cookiecutter.action_kind == "container" -%}
 **Parsing different types**:
 ```python
 import json
@@ -383,8 +333,6 @@ def main(context: roboto.InvocationContext) -> None:
         )
 ```
 
-{% endif -%}
-{% if cookiecutter.action_kind == "container" -%}
 ### Accessing Runtime Information: InvocationContext vs Environment Variables
 
 **Recommended approach**: Always use `InvocationContext` methods to access runtime information such as parameters, input data, and working directories.
@@ -407,7 +355,6 @@ def main(context: roboto.InvocationContext) -> None:
     # param = os.environ["ROBOTO_PARAM_THRESHOLD"]  # Don't do this
 ```
 
-{% endif -%}
 ## Input Data
 
 ### Overview
