@@ -623,6 +623,8 @@ For more control over output uploads, such as uploading files to specific locati
 {% if cookiecutter.action_kind == "python" -%}
 Local invocation runs `main.py` in a Docker container started from the image of Roboto's Python environment, the one Roboto runs Python actions in, so the code finds the same Python, SDK and packages as it does on Roboto. The image is pulled from Roboto's registry with your Roboto credentials, the first time and whenever Roboto updates it.
 
+Roboto publishes the image for amd64 and arm64, and Docker pulls the one for your machine, so it runs natively on an Apple silicon Mac as on an x86 Linux machine. To run the other architecture, pass `--platform linux/amd64` or `--platform linux/arm64`.
+
 {% endif -%}
 {% if cookiecutter.action_kind == "container" -%}
 Local invocation always runs in a Docker container to ensure production parity. The Docker image is rebuilt on each invocation (Docker's layer caching makes this fast when nothing has changed).
@@ -648,7 +650,7 @@ When you run `roboto actions invoke-local`:
 
 {% if cookiecutter.action_kind == "python" -%}
 1. **Prepare**: Workspace directories are readied on your host machine, and the input data is listed (not downloaded, as on the light runner)
-2. **Pull**: The image of Roboto's Python environment is pulled from Roboto's registry, unless it is already up to date
+2. **Pull**: The image of Roboto's Python environment is pulled from Roboto's registry for your machine's architecture, unless it is already up to date
 3. **Launch**: A Docker container is launched with:
    - `main.py` mounted read-only, and your workspace mounted at its full host path (e.g., `/home/user/project/.workspace`)
    - The environment variables the light runner sets, including one `ROBOTO_PARAM_<name>` per `--parameter`
