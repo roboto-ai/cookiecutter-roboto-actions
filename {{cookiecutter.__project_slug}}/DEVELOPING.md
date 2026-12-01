@@ -259,7 +259,7 @@ Example:
 ### Passing Secrets Through Parameters
 
 {% if cookiecutter.action_kind == "python" -%}
-**Note:** The light runner, which runs this Python action, does not resolve secrets: a parameter set to `roboto-secret://<secret-name>` reaches the script as that text, and `InvocationContext.get_secret_parameter()` fails there. An action that needs a secret must be a container action. The rest of this section applies to container actions.
+**Note:** On the light runner, and with `roboto actions invoke-local`, a secret's value reaches the script in the environment variable `ROBOTO_SECRET_<parameter name>`, which `InvocationContext.get_secret_parameter()` reads. `roboto actions invoke-local` resolves the secret on your machine with your Roboto credentials and never prints it.
 
 {% endif -%}
 Roboto supports passing secrets to actions that have been registered in Roboto's secrets store.
@@ -600,9 +600,19 @@ When you run `roboto actions invoke-local`:
 2. **Pull**: The image of Roboto's Python environment is pulled from Roboto's registry for your machine's architecture, unless it is already up to date
 3. **Launch**: A Docker container is launched with:
    - `main.py` mounted read-only, and your workspace mounted at its full host path (e.g., `/home/user/project/.workspace`)
-   - The environment variables the light runner sets, including one `ROBOTO_PARAM_<name>` per `--parameter`
+   - The environment variables the light runner sets: `ROBOTO_ACTION_PARAMETERS_IN_ENV=1`, one `ROBOTO_PARAM_<name>` per parameter (defaults included), and one `ROBOTO_SECRET_<name>` per secret parameter, resolved locally and never printed
+   - The light runner's CPUs and memory, as this Roboto deployment publishes them
    - Your user/group ID to ensure proper file permissions
-4. **Execute**: `main.py` runs as a script in `.workspace/output/`, the action's working and output directory
+4. **Execute**: `main.py` runs as a script in `.workspace/output/`, the action's working and output directory, and is killed if it outlives the release's `timeout_s_default` (else the light runner's longest run), ending the command with exit code 124
+
+To run closer to or further from Roboto than the defaults:
+
+| Flag | Default | |
+|---|---|---|
+| `--cpus`, `--memory MIB` | The light runner's | Run with other limits; `--no-resource-limits` lifts both |
+| `--run-timeout SECONDS` | The release's timeout | `0` lets the run go on until it exits |
+| `--network bridge\|none\|host` | `bridge` | On Roboto the action reaches Roboto's API and storage, and the internet only with `egress: open`. `bridge` is the closest a local run gets: `none` cuts off Roboto's API too, so every SDK call fails, but it shows whether the code needs the network at all |
+| `--platform linux/amd64\|linux/arm64` | Your machine's | Run the other architecture's build of the image |
 
 {% endif -%}
 {% if cookiecutter.action_kind == "container" -%}
