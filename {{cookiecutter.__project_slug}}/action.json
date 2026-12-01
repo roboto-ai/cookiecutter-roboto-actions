@@ -3,16 +3,24 @@
     "name": "{{ cookiecutter.__project_slug }}",
     "description": "{{ cookiecutter.description }}",
     "release": {
-        "substrate": "fargate",
+{%- if cookiecutter.action_kind == "python" %}
+        "executable": {
+            "python": "src/{{ cookiecutter.__package_name }}/main.py"
+        },
+        "shape": {
+            "memory_mib": 2048
+        },
+{%- else %}
         "shape": {
             "vcpu": 0.5,
             "memory_mib": 1024,
             "storage_gib": 21
         },
+{%- endif %}
         "grants": ["*:read"],
-        {%- if cookiecutter.input_data_type == "topics" %}
+{%- if cookiecutter.action_kind == "container" and cookiecutter.input_data_type == "topics" %}
         "requires_downloaded_inputs": false,
-        {%- endif %}
+{%- endif %}
         "parameters": []
     }
 }

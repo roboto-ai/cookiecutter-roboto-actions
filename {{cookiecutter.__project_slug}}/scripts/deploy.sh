@@ -12,7 +12,11 @@ if ! command -v roboto &> /dev/null; then
     exit 1
 fi
 
+{% if cookiecutter.action_kind == "python" -%}
+echo "Checking main.py"
+{%- else -%}
 echo "Building container image"
+{%- endif %}
 $SCRIPTS_ROOT/build.sh --quiet
 
 # Set org_id to $ROBOTO_ORG_ID if defined, else the first argument passed to this script
@@ -21,6 +25,17 @@ if [ $# -gt 0 ]; then
     org_id=$1  
 fi
 
+{% if cookiecutter.action_kind == "python" -%}
+echo "Creating/updating {{ cookiecutter.__project_slug }} action"
+create_args=(
+  --from-file $PACKAGE_ROOT/action.json
+  --yes
+)
+if [[ -n $org_id ]]; then
+    create_args+=(--org $org_id)
+fi
+roboto actions create "${create_args[@]}"
+{%- else -%}
 echo "Pushing {{ cookiecutter.__package_name }}:latest to Roboto's private registry"
 image_push_args=(
     --suppress-upgrade-check
@@ -50,3 +65,4 @@ if [[ -n $org_id ]]; then
     create_args+=(--org $org_id)
 fi
 roboto actions create "${create_args[@]}"
+{%- endif %}
