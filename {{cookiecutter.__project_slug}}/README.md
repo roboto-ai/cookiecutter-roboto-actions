@@ -21,7 +21,12 @@
 
 ### Prerequisites
 
+{% if cookiecutter.action_kind == "python" -%}
+- **Docker** (Engine 19.03+): Local invocation runs `main.py` in Docker, in the image of Roboto's Python environment that Roboto runs it in
+{% endif -%}
+{% if cookiecutter.action_kind == "container" -%}
 - **Docker** (Engine 19.03+): Local invocation always runs in Docker for production parity
+{% endif -%}
 - **Python 3**: A supported version (see [.python-version](.python-version))
 - **Roboto CLI**: See the [installation instructions](https://github.com/roboto-ai/roboto-python-sdk/blob/main/README.md#cli)
 
@@ -110,6 +115,10 @@ See [DEVELOPING.md](DEVELOPING.md) for detailed information about developing thi
 
 ## Deployment
 
+{% if cookiecutter.action_kind == "python" -%}
+This is a Python action: Roboto runs `src/{{ cookiecutter.__package_name }}/main.py` on its light runner, so there is no image to build. `build.sh` checks that `main.py` can run there, and `deploy.sh` publishes it.
+
+{% endif -%}
 Build and deploy to the Roboto Platform with the following commands:
 
 ```bash

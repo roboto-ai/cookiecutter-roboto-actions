@@ -41,3 +41,34 @@ def test_main_function_signature_matches_expectation():
 
     if "return" in type_hints:
         assert type_hints["return"] is types.NoneType, "main() expected to return None"
+{%- if cookiecutter.action_kind == "python" %}
+
+
+def test_main_py_imports_nothing_from_its_own_package():
+    """
+    Roboto ships only main.py and runs it as a script, so an import of another
+    module of this package would fail there even though it works locally.
+    """
+    # Arrange
+    import ast
+    import importlib.util
+    import pathlib
+
+    package = "{{cookiecutter.__package_name}}"
+    spec = importlib.util.find_spec(f"{package}.main")
+    assert spec is not None and spec.origin is not None
+    tree = ast.parse(pathlib.Path(spec.origin).read_text())
+
+    def imports_own_package(node: ast.AST) -> bool:
+        if isinstance(node, ast.ImportFrom):
+            return node.level > 0 or (node.module or "").split(".")[0] == package
+        if isinstance(node, ast.Import):
+            return any(alias.name.split(".")[0] == package for alias in node.names)
+        return False
+
+    # Act
+    own_imports = [node.lineno for node in ast.walk(tree) if imports_own_package(node)]
+
+    # Assert
+    assert own_imports == [], f"main.py imports its own package on lines {own_imports}"
+{%- endif %}

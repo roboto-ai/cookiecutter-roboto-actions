@@ -16,10 +16,16 @@ This guide provides detailed information for developing Roboto Actions using thi
 
 #### `main.py`
 
+{% if cookiecutter.action_kind == "python" -%}
+Your whole action. Roboto ships this one file and runs it as a script on its light runner, so its `if __name__ == "__main__":` block calls `main()`. Because only this file is shipped, it cannot import other modules of this package: keep the action in this file, or make it a container action. `./scripts/build.sh` and the tests check this.
+
+{% endif -%}
+{% if cookiecutter.action_kind == "container" -%}
 The primary orchestrator of your action. This is where your action's core logic lives.
 
 Simple actions may be defined in this single file, while complex actions benefit from being broken into separate modules, then imported and orchestrated here.
 
+{% endif -%}
 **Expected signature**:
 ```python
 def main(context: roboto.InvocationContext) -> None:
@@ -33,34 +39,60 @@ The function receives one argument: `context: roboto.action_runtime.InvocationCo
 
 #### `action.json`
 
-Defines action configuration including:
-- Action name and description
-- Compute requirements (vCPU, memory, storage)
-- Action parameters (see [Action Parameters](#action-parameters))
-- Whether the action requires input data to be pre-downloaded into the working directory
+Defines the action (name and description) and the release that `deploy.sh` publishes (`"schema_version": 2`):
+{% if cookiecutter.action_kind == "python" -%}
+- `executable.python`: the file the release runs, `src/{{ cookiecutter.__package_name }}/main.py`
+- `shape`: compute. `memory_mib` is 2048, the light runner's one size
+{% endif -%}
+{% if cookiecutter.action_kind == "container" -%}
+- `shape`: compute (`vcpu`, `memory_mib`, `storage_gib`)
+{% endif -%}
+- `grants`: what the action's runs may do in Roboto, as `entity:verb` grants. The template starts read-only (`["*:read"]`). Add what your action writes, for example `"topic:create"` or `"file:create"`, or use `["*:*"]` for everything except privileged operations.
+- `timeout_s_default` (optional): the default run timeout in seconds. Without it, your organization's default applies.
+- `parameters`: see [Action Parameters](#action-parameters)
+{% if cookiecutter.action_kind == "container" -%}
+- `requires_downloaded_inputs`: whether input data is downloaded into the working directory before the action runs
 
-See [ActionConfig](https://docs.roboto.ai/reference/python-sdk/roboto/domain/actions/index.html#roboto.domain.actions.ActionConfig) for details, as well as relevant documentation on https://docs.roboto.ai.
+The container image is not named here: `deploy.sh` pushes the image and passes it to `roboto actions create --image`.
 
+{% endif -%}
+The action does not name where it runs: Roboto chooses. A release that ships only a Python file runs on the light runner, a lightweight virtual machine that starts within seconds, when it fits there. Anything else, such as an image, downloaded inputs, more memory or a storage size, runs on the container runner.
+
+See the [action.json reference](https://docs.roboto.ai/reference/action-json.html) for every field.
+
+{% if cookiecutter.action_kind == "container" -%}
 #### `Dockerfile`
 
 Defines the Docker container image that runs your action. Modify this file to:
 - Install system dependencies (see [System Dependencies](#system-dependencies))
 - Customize the runtime environment
 
+{% endif -%}
 #### `.python-version`
 
 Specifies the Python version for this action. This file is used by [pyenv](https://github.com/pyenv/pyenv) and similar tools to automatically set the correct Python version when working in this repository.
 
 Update this file if you need a different Python version. Prefer a version compatible with or more recent than what's specified at repository initialization.
 
+{% if cookiecutter.action_kind == "python" -%}
+**Important:** Roboto runs `main.py` on Python 3.13, so write code that runs there.
+
+{% endif -%}
+{% if cookiecutter.action_kind == "container" -%}
 **Important:** Keep this version in sync with the Python version specified in [`Dockerfile`](Dockerfile).
 
+{% endif -%}
 ## Development Workflow
 
 ### Adding Dependencies
 
 #### Runtime Dependencies
 
+{% if cookiecutter.action_kind == "python" -%}
+A Python action runs in Roboto's Python environment, which has the Roboto SDK, numpy, pandas, pyarrow, matplotlib, fsspec and orjson, and nothing can be installed there. The `dependencies` in [`pyproject.toml`](pyproject.toml) only let the code and its tests run on your machine. If your action needs another library, make it a container action.
+
+{% endif -%}
+{% if cookiecutter.action_kind == "container" -%}
 Add third-party Python libraries required at runtime by your action to the `dependencies` array in the `[project]` section of [`pyproject.toml`](pyproject.toml).
 
 Example:
@@ -76,6 +108,7 @@ After adding dependencies, rebuild your virtual environment:
 $ ./scripts/setup.sh
 ```
 
+{% endif -%}
 #### Development Dependencies
 
 Add Python-based tools used only as part of development and verification (such as linting and testing) to the `dev` array in the `[project.optional-dependencies]` section of [`pyproject.toml`](pyproject.toml).
@@ -89,7 +122,7 @@ dev = [
 ]
 ```
 
-These dependencies are installed in your local virtual environment but are not included in the Docker image deployed to Roboto.
+These dependencies are installed in your local virtual environment only.
 
 #### Troubleshooting: 'No solution found when resolving dependencies'
 
@@ -115,6 +148,7 @@ $ ./scripts/setup.sh
 
 If the problem persists, confirm that the version of the library you specified is published on [PyPI](https://pypi.org/).
 
+{% if cookiecutter.action_kind == "container" -%}
 #### System Dependencies
 
 While this action is written in Python, it runs within a Docker container defined in [`Dockerfile`](Dockerfile).
@@ -135,6 +169,7 @@ RUN apt-get update && apt-get install -y \
 
 **Important**: Always test the container's runtime environment before deploying to Roboto by building the image and invoking it locally (see [Invoking Locally](#invoking-locally)).
 
+{% endif -%}
 ### Running Tests and Linting
 
 To verify your code quality and run tests, use the provided verification script:
@@ -157,7 +192,9 @@ The script will exit with an error if any checks fail. Run this before committin
 
 - **Single entry point**: Export a single `main()` function with the expected signature
 - **Keep `main.py` focused**: It should orchestrate your action's workflow, not contain all implementation details
+{% if cookiecutter.action_kind == "container" -%}
 - **Use modules for complex logic**: Break complex actions into separate modules under `src/{{cookiecutter.__package_name}}/`
+{% endif -%}
 - **Type hints**: Use type hints for better code clarity and IDE support
 - **Logging**: Use `context.log_level` to access the logging verbosity level. Use it to set the logging level in your action code via `logger.setLevel(context.log_level)`.
 - **Dry-run support**: Use `context.is_dry_run` to enable local invocation without side effects
@@ -175,7 +212,7 @@ A Roboto Action can be compared to a function. Like functions, actions can defin
 
 ### Defining Parameters
 
-Parameters are defined in the `parameters` array within `action.json`. Each parameter follows the [ActionParameter](https://docs.roboto.ai/reference/python-sdk/roboto/domain/actions/action_record/index.html#roboto.domain.actions.action_record.ActionParameter) model schema.
+Parameters are defined in the `parameters` array of the `release` in `action.json`. Each parameter follows the [ActionParameter](https://docs.roboto.ai/reference/python-sdk/roboto/domain/actions/action_record/index.html#roboto.domain.actions.action_record.ActionParameter) model schema.
 
 Properties:
 - `name`: Identifier for the parameter. Use this at runtime to lookup the parameter value.
@@ -186,30 +223,45 @@ Properties:
 Example:
 ```json
 {
+    "schema_version": 2,
     "name": "my-action",
     "description": "My action description",
-    "parameters": [
-        {
-            "name": "threshold",
-            "description": "Detection threshold",
-            "required": true
-        },
-        {
-            "name": "labeling_service_api_key",
-            "description": "API key for the labeling service",
-            "required": true
-        },
-        {
-            "name": "output_format",
-            "description": "Output format (json or csv)",
-            "default": "json"
-        }
-    ]
+    "release": {
+{% if cookiecutter.action_kind == "python" -%}
+        "executable": {"python": "src/{{ cookiecutter.__package_name }}/main.py"},
+        "shape": {"memory_mib": 2048},
+{% endif -%}
+{% if cookiecutter.action_kind == "container" -%}
+        "shape": {"vcpu": 0.5, "memory_mib": 1024, "storage_gib": 21},
+{% endif -%}
+        "grants": ["*:read"],
+        "parameters": [
+            {
+                "name": "threshold",
+                "description": "Detection threshold",
+                "required": true
+            },
+            {
+                "name": "labeling_service_api_key",
+                "description": "API key for the labeling service",
+                "required": true
+            },
+            {
+                "name": "output_format",
+                "description": "Output format (json or csv)",
+                "default": "json"
+            }
+        ]
+    }
 }
 ```
 
 ### Passing Secrets Through Parameters
 
+{% if cookiecutter.action_kind == "python" -%}
+**Note:** On the light runner, and with `roboto actions invoke-local`, a secret's value reaches the script in the environment variable `ROBOTO_SECRET_<parameter name>`, which `InvocationContext.get_secret_parameter()` reads. `roboto actions invoke-local` resolves the secret on your machine with your Roboto credentials and never prints it.
+
+{% endif -%}
 Roboto supports passing secrets to actions that have been registered in Roboto's secrets store.
 
 Parameters that receive secret values are defined in `action.json` like any other parameter. When invoking the action, format the value as `roboto-secret://<secret-name>`. At runtime, use [`InvocationContext.get_secret_parameter()`](https://docs.roboto.ai/reference/python-sdk/roboto/action_runtime/invocation_context/index.html#roboto.action_runtime.invocation_context.InvocationContext.get_secret_parameter) to resolve the secret to its actual value.
@@ -398,9 +450,16 @@ Refer to [RoboQL documentation](https://docs.roboto.ai/roboql/index.html) for th
 
 **Important**: Queries match files already uploaded to Roboto and topics already ingested from those files, not local filesystem files.
 
+{% if cookiecutter.action_kind == "python" -%}
+#### Input Files Are Not Downloaded
+
+A Python action runs on the light runner, which does not download input files before the script starts: `context.get_input().files` holds each file's metadata ([`roboto.File`](https://docs.roboto.ai/reference/python-sdk/roboto/domain/files/file/index.html#roboto.domain.files.file.File)) with a `local_path` of `None`. Read topic data through the SDK, or call `file.download(path)` for the bytes you need. Setting `requires_downloaded_inputs` to `true` in `action.json` moves the action to the container runner.
+
+{% endif -%}
+{% if cookiecutter.action_kind == "container" -%}
 #### Configuring Input Data Download
 
-The `requires_downloaded_inputs` field in [`action.json`](action.json) controls whether input data are automatically downloaded before your action runs.
+The `requires_downloaded_inputs` field of the `release` in [`action.json`](action.json) controls whether input data are automatically downloaded before your action runs.
 
 **Note:** This argument only has an effect if input is specified as a file query or a dataset_id/file paths combination.
 
@@ -411,6 +470,7 @@ The `requires_downloaded_inputs` field in [`action.json`](action.json) controls 
 **`requires_downloaded_inputs: false`**
 Only file metadata ([instances of `roboto.File`](https://docs.roboto.ai/reference/python-sdk/roboto/domain/files/file/index.html#roboto.domain.files.file.File)) is available via `context.get_input().files`. `local_path` will always equal `None` in tuples in that collection.
 
+{% endif -%}
 ### Approach B: Query for Data at Runtime
 
 In this approach, action code queries Roboto for data at runtime, enabling it to operate on any data queryable from the Roboto API.
@@ -485,12 +545,18 @@ def main(context: roboto.InvocationContext) -> None:
 
 ### Automatic Upload Behavior
 
+{% if cookiecutter.action_kind == "python" -%}
+**Hosted Platform**: The light runner starts the script in its output directory, so `context.output_dir` is the working directory. Files written there are kept as the invocation's artifacts, which you can see and download on the invocation's page. To add files to a dataset, upload them with the SDK.
+
+{% endif -%}
+{% if cookiecutter.action_kind == "container" -%}
 **Hosted Platform**: Files written to the output directory are automatically uploaded after successful completion. The upload destination is determined as follows:
 - If an output dataset is specified at invocation time, files are uploaded there
 - If no output dataset is specified, the platform attempts to infer it from input data:
   - If all input data belongs to a single dataset, that dataset is used
   - If input data spans multiple datasets, automatic upload is skipped
 
+{% endif -%}
 **Local Invocation**: When invoked locally, files written to the output directory (typically `.workspace/output/`) are **not** automatically uploaded. You can inspect them locally for testing and debugging purposes.
 
 ### Advanced Output Control
@@ -501,8 +567,16 @@ For more control over output uploads, such as uploading files to specific locati
 
 ### Overview
 
+{% if cookiecutter.action_kind == "python" -%}
+Local invocation runs `main.py` in a Docker container started from the image of Roboto's Python environment, the one Roboto runs Python actions in, so the code finds the same Python, SDK and packages as it does on Roboto. The image is pulled from Roboto's registry with your Roboto credentials, the first time and whenever Roboto updates it.
+
+Roboto publishes the image for amd64 and arm64, and Docker pulls the one for your machine, so it runs natively on an Apple silicon Mac as on an x86 Linux machine. To run the other architecture, pass `--platform linux/amd64` or `--platform linux/arm64`.
+
+{% endif -%}
+{% if cookiecutter.action_kind == "container" -%}
 Local invocation always runs in a Docker container to ensure production parity. The Docker image is rebuilt on each invocation (Docker's layer caching makes this fast when nothing has changed).
 
+{% endif -%}
 ### Basic Usage
 
 Use the `roboto actions invoke-local` command to run your action locally:
@@ -521,6 +595,27 @@ See the [Local Action Invocation section in README.md](README.md#local-action-in
 
 When you run `roboto actions invoke-local`:
 
+{% if cookiecutter.action_kind == "python" -%}
+1. **Prepare**: Workspace directories are readied on your host machine, and the input data is listed (not downloaded, as on the light runner)
+2. **Pull**: The image of Roboto's Python environment is pulled from Roboto's registry for your machine's architecture, unless it is already up to date
+3. **Launch**: A Docker container is launched with:
+   - `main.py` mounted read-only, and your workspace mounted at its full host path (e.g., `/home/user/project/.workspace`)
+   - The environment variables the light runner sets: `ROBOTO_ACTION_PARAMETERS_IN_ENV=1`, one `ROBOTO_PARAM_<name>` per parameter (defaults included), and one `ROBOTO_SECRET_<name>` per secret parameter, resolved locally and never printed
+   - The light runner's CPUs and memory, as this Roboto deployment publishes them
+   - Your user/group ID to ensure proper file permissions
+4. **Execute**: `main.py` runs as a script in `.workspace/output/`, the action's working and output directory, and is killed if it outlives the release's `timeout_s_default` (else the light runner's longest run), ending the command with exit code 124
+
+To run closer to or further from Roboto than the defaults:
+
+| Flag | Default | |
+|---|---|---|
+| `--cpus`, `--memory MIB` | The light runner's | Run with other limits; `--no-resource-limits` lifts both |
+| `--run-timeout SECONDS` | The release's timeout | `0` lets the run go on until it exits |
+| `--network bridge\|none\|host` | `bridge` | On Roboto the action reaches Roboto's API and storage, and the internet only with `egress: open`. `bridge` is the closest a local run gets: `none` cuts off Roboto's API too, so every SDK call fails, but it shows whether the code needs the network at all |
+| `--platform linux/amd64\|linux/arm64` | Your machine's | Run the other architecture's build of the image |
+
+{% endif -%}
+{% if cookiecutter.action_kind == "container" -%}
 1. **Build**: The Docker image defined by [Dockerfile](Dockerfile) is built (or rebuilt if source or dependencies changed)
 2. **Prepare**: Workspace directories are readied on your host machine
 3. **Download**: Input data is downloaded if specified (`requires_downloaded_inputs` in `action.json`)
@@ -530,12 +625,34 @@ When you run `roboto actions invoke-local`:
    - Your user/group ID to ensure proper file permissions
 5. **Execute**: The action executes inside the container
 
+{% endif -%}
 ### Workspace
 
 Local invocation creates a `.workspace/` directory in the root of the action repo for temporary files, input data, and output. This directory is used only for local development and should not be committed to version control. It is cleared between invocations.
 
 ## Build and Deployment
 
+{% if cookiecutter.action_kind == "python" -%}
+### Checking main.py
+
+```bash
+$ ./scripts/build.sh
+```
+
+A Python action has no image to build: Roboto runs `main.py` as it is. `build.sh` checks what would stop it from running there: that the file is at most 1 MiB, compiles, and imports nothing else from this package.
+
+### Deploying to Roboto Platform
+
+```bash
+$ ./scripts/deploy.sh [ROBOTO_ORG_ID]
+```
+
+This script:
+1. Runs `build.sh`
+2. Creates or updates the action on the Roboto platform from [`action.json`](action.json), which names `main.py` as the code the release runs
+
+{% endif -%}
+{% if cookiecutter.action_kind == "container" -%}
 ### Building the Docker Image
 
 ```bash
@@ -555,6 +672,7 @@ This script:
 2. Pushes it to Roboto's container registry
 3. Creates or updates the action definition on the Roboto platform using configuration from [`action.json`](action.json)
 
+{% endif -%}
 **Prerequisites**: You must have a personal access token accessible in your environment. See [Programmatic Access](https://docs.roboto.ai/getting-started/programmatic-access.html#personal-access-token) for more.
 
 **Note**: If you belong to multiple Roboto organizations, specify the target organization by setting the `ROBOTO_ORG_ID` environment variable or passing the organization ID as the first argument to `deploy.sh`.
