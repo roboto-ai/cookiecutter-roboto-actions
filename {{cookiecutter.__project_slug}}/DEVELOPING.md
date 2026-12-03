@@ -39,7 +39,7 @@ The function receives one argument: `context: roboto.action_runtime.InvocationCo
 
 #### `action.json`
 
-Defines the action (name and description) and the release that `deploy.sh` publishes (`"schema_version": 2`):
+Defines the action (name and description) and the release that `deploy.sh` publishes (`"schema_version": 3`):
 {% if cookiecutter.action_kind == "python" -%}
 - `executable.python`: the file the release runs, `src/{{ cookiecutter.__package_name }}/main.py`
 - `shape`: compute. `memory_mib` is 2048, the light runner's one size
@@ -223,7 +223,7 @@ Properties:
 Example:
 ```json
 {
-    "schema_version": 2,
+    "schema_version": 3,
     "name": "my-action",
     "description": "My action description",
     "release": {
