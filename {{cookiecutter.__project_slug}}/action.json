@@ -18,9 +18,12 @@
         },
 {%- endif %}
         "grants": ["*:read"],
-{%- if cookiecutter.action_kind == "container" and cookiecutter.input_data_type == "topics" %}
-        "requires_downloaded_inputs": false,
-{%- endif %}
+        "launch_requirements": {
+            "output": "{{ "artifacts" if cookiecutter.action_kind == "python" else "dataset" }}",
+            "egress": "deny_all",
+            "requires_gpu": false,
+            "staged_inputs": false
+        },
         "parameters": []
     }
 }

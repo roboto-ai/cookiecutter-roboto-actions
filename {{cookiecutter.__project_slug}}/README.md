@@ -111,6 +111,7 @@ See [DEVELOPING.md](DEVELOPING.md) for detailed information about developing thi
 - Adding dependencies (runtime, system, and development)
 - Working with action parameters (including secrets)
 - Handling input and output data
+- Launch requirements in `action.json`: the action has no internet access unless you set `"egress": "open"`, and it reads its inputs through the SDK unless you set `"staged_inputs": true`
 - Building and deploying to Roboto
 
 ## Deployment

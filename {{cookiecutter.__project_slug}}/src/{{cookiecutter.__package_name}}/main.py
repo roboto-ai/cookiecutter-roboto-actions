@@ -95,25 +95,23 @@ def main(context: roboto.InvocationContext) -> None:
 {% if cookiecutter.input_data_type == "files" %}
     if action_input.files:
         logger.info("Processing %d input file(s):", len(action_input.files))
-        for file, local_path in action_input.files:
+        for file, _local_path in action_input.files:
             indent = "  "
             logger.info(
-                "%sFile: %s (ID: %s)",
+                "%sFile: %s (ID: %s, %d bytes)",
                 indent,
                 file.relative_path,
                 file.file_id,
+                file.record.size,
             )
 
             ### EXAMPLE: Work with file data ###
-            if local_path:
-                # File is downloaded and available at local_path
-                logger.info("%sLocal path: %s", indent, local_path)
-                logger.info("%sFile size: %d bytes", indent, local_path.stat().st_size)
-            else:
-                logger.warning(
-                    "%sFile not downloaded (requires_downloaded_inputs may be false)",
-                    indent,
-                )
+            # Input files are not downloaded before this action runs ("staged_inputs": false in action.json).
+            # Download one when you need its bytes:
+            # local_path = context.input_dir / file.relative_path
+            # file.download(local_path)
+            # Or set "staged_inputs": true in action.json to have Roboto download every input file first;
+            # each `_local_path` is then where the file was downloaded.
 
             ### EXAMPLE: Work with topic data ###
             # If this file has been ingested by Roboto,
