@@ -49,14 +49,18 @@ Defines the action (name and description) and the release that `deploy.sh` publi
 {% endif -%}
 - `grants`: what the action's runs may do in Roboto, as `entity:verb` grants. The template starts read-only (`["*:read"]`). Add what your action writes, for example `"topic:create"` or `"file:create"`, or use `["*:*"]` for everything except privileged operations.
 - `timeout_s_default` (optional): the default run timeout in seconds. Without it, your organization's default applies.
+- `launch_requirements`: what the code needs for an invocation to work. The template states each one:
+  - `output`: {% if cookiecutter.action_kind == "python" %}`"artifacts"`, so the files the code writes are kept as the invocation's artifacts{% else %}`"dataset"`, so the files the code writes are uploaded into a dataset{% endif %} (see [Output Data](#output-data))
+  - `egress`: `"deny_all"`, so the code has no internet access; Roboto's API and storage stay reachable. Set it to `"open"` if the code needs the internet (see [Network Access](#network-access))
+  - `requires_gpu`: `false`
+  - `staged_inputs`: `false`, so input files are not downloaded before the code starts; it reads them through the SDK. Set it to `true` to have Roboto download them first (see [Input Data](#input-data))
 - `parameters`: see [Action Parameters](#action-parameters)
-{% if cookiecutter.action_kind == "container" -%}
-- `requires_downloaded_inputs`: whether input data is downloaded into the working directory before the action runs
 
+{% if cookiecutter.action_kind == "container" -%}
 The container image is not named here: `deploy.sh` pushes the image and passes it to `roboto actions create --image`.
 
 {% endif -%}
-The action does not name where it runs: Roboto chooses. A release that ships only a Python file runs on the light runner, a lightweight virtual machine that starts within seconds, when it fits there. Anything else, such as an image, downloaded inputs, more memory or a storage size, runs on the container runner.
+The action does not name where it runs: Roboto chooses. A release that ships only a Python file runs on the light runner, a lightweight virtual machine that starts within seconds, when it fits there. Anything else, such as an image, `"staged_inputs": true`, `"output": "dataset"`, internet access, more memory or a storage size, runs on the container runner.
 
 See the [action.json reference](https://docs.roboto.ai/reference/action-json.html) for every field.
 
@@ -235,6 +239,12 @@ Example:
         "shape": {"vcpu": 0.5, "memory_mib": 1024, "storage_gib": 21},
 {% endif -%}
         "grants": ["*:read"],
+        "launch_requirements": {
+            "output": "{{ "artifacts" if cookiecutter.action_kind == "python" else "dataset" }}",
+            "egress": "deny_all",
+            "requires_gpu": false,
+            "staged_inputs": false
+        },
         "parameters": [
             {
                 "name": "threshold",
@@ -383,11 +393,14 @@ import json
 def main(context: roboto.InvocationContext) -> None:
     action_input = context.get_input()
 
-    # Iterate through input files
+    # Iterate through input files. They are not downloaded ("staged_inputs": false), so local_path is None.
     for file, local_path in action_input.files:
         print(f"Processing file: {file.relative_path}")
         print(f"  File ID: {file.file_id}")
-        print(f"  Local path: {local_path}")
+
+        # Download the file when you need its bytes
+        # path = context.input_dir / file.relative_path
+        # file.download(path)
 ```
 {% else %}
 **Example: Processing Topic Data**
@@ -450,27 +463,12 @@ Refer to [RoboQL documentation](https://docs.roboto.ai/roboql/index.html) for th
 
 **Important**: Queries match files already uploaded to Roboto and topics already ingested from those files, not local filesystem files.
 
-{% if cookiecutter.action_kind == "python" -%}
 #### Input Files Are Not Downloaded
 
-A Python action runs on the light runner, which does not download input files before the script starts: `context.get_input().files` holds each file's metadata ([`roboto.File`](https://docs.roboto.ai/reference/python-sdk/roboto/domain/files/file/index.html#roboto.domain.files.file.File)) with a `local_path` of `None`. Read topic data through the SDK, or call `file.download(path)` for the bytes you need. Setting `requires_downloaded_inputs` to `true` in `action.json` moves the action to the container runner.
+`"staged_inputs": false` in the `launch_requirements` of [`action.json`](action.json) tells Roboto that the code reads its inputs through the SDK, so no input file is downloaded before the code starts: `context.get_input().files` holds each file's metadata ([`roboto.File`](https://docs.roboto.ai/reference/python-sdk/roboto/domain/files/file/index.html#roboto.domain.files.file.File)) with a `local_path` of `None`. Read topic data through the SDK, or call `file.download(path)` for the bytes you need. Topics and sessions are read through the SDK either way.
 
-{% endif -%}
-{% if cookiecutter.action_kind == "container" -%}
-#### Configuring Input Data Download
+To have Roboto download every input file before the code starts, set `"staged_inputs": true`. Each file is then downloaded under [`context.input_dir`](https://docs.roboto.ai/reference/python-sdk/roboto/action_runtime/invocation_context/index.html#roboto.action_runtime.invocation_context.InvocationContext.input_dir), and its `local_path` says where.{% if cookiecutter.action_kind == "python" %} The light runner has no disk to download onto, so this runs every invocation on the container runner.{% endif %}
 
-The `requires_downloaded_inputs` field of the `release` in [`action.json`](action.json) controls whether input data are automatically downloaded before your action runs.
-
-**Note:** This argument only has an effect if input is specified as a file query or a dataset_id/file paths combination.
-
-**`requires_downloaded_inputs: true`** (Default)
-- Input files are downloaded to `ROBOTO_INPUT_DIR` ([`InvocationContext::input_dir`](https://docs.roboto.ai/reference/python-sdk/roboto/action_runtime/invocation_context/index.html#roboto.action_runtime.invocation_context.InvocationContext.input_dir)) before the action executes.
-- Files are accessible via the filesystem at paths provided by `context.get_input()`.
-
-**`requires_downloaded_inputs: false`**
-Only file metadata ([instances of `roboto.File`](https://docs.roboto.ai/reference/python-sdk/roboto/domain/files/file/index.html#roboto.domain.files.file.File)) is available via `context.get_input().files`. `local_path` will always equal `None` in tuples in that collection.
-
-{% endif -%}
 ### Approach B: Query for Data at Runtime
 
 In this approach, action code queries Roboto for data at runtime, enabling it to operate on any data queryable from the Roboto API.
@@ -546,18 +544,23 @@ def main(context: roboto.InvocationContext) -> None:
 ### Automatic Upload Behavior
 
 {% if cookiecutter.action_kind == "python" -%}
-**Hosted Platform**: The light runner starts the script in its output directory, so `context.output_dir` is the working directory. Files written there are kept as the invocation's artifacts, which you can see and download on the invocation's page. To add files to a dataset, upload them with the SDK.
+**Hosted Platform**: `"output": "artifacts"` in the `launch_requirements` of [`action.json`](action.json) keeps the files written to the output directory as the invocation's artifacts, which you can see and download on the invocation's page. The light runner starts the script in its output directory, so `context.output_dir` is the working directory. To add files to a dataset, upload them with the SDK.
 
 {% endif -%}
 {% if cookiecutter.action_kind == "container" -%}
-**Hosted Platform**: Files written to the output directory are automatically uploaded after successful completion. The upload destination is determined as follows:
-- If an output dataset is specified at invocation time, files are uploaded there
-- If no output dataset is specified, the platform attempts to infer it from input data:
-  - If all input data belongs to a single dataset, that dataset is used
-  - If input data spans multiple datasets, automatic upload is skipped
+**Hosted Platform**: `"output": "dataset"` in the `launch_requirements` of [`action.json`](action.json) uploads the files written to the output directory into a dataset after successful completion:
+- the dataset named at invocation time, if any
+- else the dataset the action was invoked on
+- else the one dataset the inputs name by ID
+
+Roboto refuses an invocation for which none of these names a dataset. To keep outputs as the invocation's artifacts instead, set `"output": "artifacts"`.
 
 {% endif -%}
 **Local Invocation**: When invoked locally, files written to the output directory (typically `.workspace/output/`) are **not** automatically uploaded. You can inspect them locally for testing and debugging purposes.
+
+### Network Access
+
+`"egress": "deny_all"` in the `launch_requirements` of [`action.json`](action.json) gives the action no access to the public internet. Roboto's API and storage stay reachable, so every SDK call works. If the code needs the internet, for example to call an external API or download a model, set `"egress": "open"`{% if cookiecutter.action_kind == "python" %}; the light runner offers no internet access, so this runs every invocation on the container runner{% endif %}.
 
 ### Advanced Output Control
 
@@ -618,7 +621,7 @@ To run closer to or further from Roboto than the defaults:
 {% if cookiecutter.action_kind == "container" -%}
 1. **Build**: The Docker image defined by [Dockerfile](Dockerfile) is built (or rebuilt if source or dependencies changed)
 2. **Prepare**: Workspace directories are readied on your host machine
-3. **Download**: Input data is downloaded if specified (`requires_downloaded_inputs` in `action.json`)
+3. **Download**: Input files are downloaded only if `launch_requirements.staged_inputs` in `action.json` is `true`
 4. **Launch**: A Docker container is launched with:
    - Your workspace mounted at its full host path (e.g., `/home/user/project/.workspace`)
    - All necessary environment variables set

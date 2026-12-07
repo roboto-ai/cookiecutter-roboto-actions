@@ -72,3 +72,30 @@ def test_main_py_imports_nothing_from_its_own_package():
     # Assert
     assert own_imports == [], f"main.py imports its own package on lines {own_imports}"
 {%- endif %}
+{%- if cookiecutter.input_data_type == "files" %}
+
+
+def test_main_reads_input_files_that_were_not_downloaded():
+    """
+    action.json states "staged_inputs": false, so Roboto downloads no input file
+    before main() runs: each input file arrives with a local path of None, and
+    main() must work from the file's metadata without downloading it.
+    """
+    # Arrange
+    from unittest import mock
+
+    file = mock.create_autospec(roboto.File, instance=True)
+    file.relative_path = "logs/run.mcap"
+    file.file_id = "fl_123"
+    file.record.size = 1024
+    file.get_topics.return_value = []
+    context = mock.create_autospec(roboto.InvocationContext, instance=True)
+    context.log_level = "INFO"
+    context.get_input.return_value.files = [(file, None)]
+
+    # Act
+    main(context)
+
+    # Assert
+    file.download.assert_not_called()
+{%- endif %}
